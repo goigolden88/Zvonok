@@ -1,0 +1,131 @@
+name: Выкладка
+
+# Слияние в main → тесты → Воркер zvonok в Cloudflare → тестовая страница на
+# GitHub Pages с адресом этого Воркера (Р-13).
+# Секреты репо: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID. Нет — сервер
+# пропускается с пояснением в итоге, а страница выходит и говорит, что сервера ещё нет.
+# Страница требует Settings → Pages → Source = GitHub Actions.
+# Откат сервера — Cloudflare → Workers → zvonok → Deployments → Rollback.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'client/**'
+      - 'test-page/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig*.json'
+      - 'wrangler.toml'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Выкладки по очереди: новая ждёт, а не обрывает начатую.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  server:
+    name: Тесты и сервер
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    # Ключи — только шагам, которым нужны (Ш-224 Штаба): `npm ci` и тесты
+    # запускают код зависимостей, ключ им не нужен.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      - run: npm run check
+
+      # Все ли секреты на месте — шаг без кода проекта; сами значения дальше не идут.
+      - id: keys
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -z "$missing" ]; then
+            echo "ok=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Сервер не выложен — нет секретов репо:$missing"
+          fi
+
+      - id: deploy
+        if: steps.keys.outputs.ok == 'yes'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -o pipefail
+          npx wrangler deploy | tee "$RUNNER_TEMP/deploy.log"
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -1 || true)
+          if [ -z "$url" ]; then
+            echo "::error::Адрес workers.dev не найден в выводе: в Cloudflare → Workers & Pages выбрать поддомен workers.dev"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "::notice::Сервер — $url"
+
+  page:
+    name: Сборка страницы
+    needs: server
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run page
+        env:
+          ZVONOK_URL: ${{ needs.server.outputs.url }}
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/page
+
+  publish:
+    name: Публикация страницы
+    needs: page
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
+    steps:
+      # GitHub Pages иногда не отвечает до таймаута (Ш-202 Штаба) — вторая
+      # попытка через минуту; упала и она — выкладка красная.
+      - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+      - id: retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
