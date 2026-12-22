@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1f2a44" />
+    <title>Звонок — проба пушей</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon-192.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Звонок</h1>
+      <p>Проверка: приходит ли уведомление в срок, когда экран заблокирован.</p>
+
+      <section>
+        <p id="status">Загружаю…</p>
+        <button id="toggle" disabled>Включить пуши</button>
+        <p id="message" role="status"></p>
+      </section>
+
+      <section>
+        <h2>Позвонить</h2>
+        <label>
+          Экран к этому времени
+          <select id="screen">
+            <option value="locked">будет заблокирован</option>
+            <option value="on">будет включён</option>
+          </select>
+        </label>
+        <label>
+          Вид
+          <select id="kind">
+            <option value="important">важный — будит телефон</option>
+            <option value="regular">обычный — телефон может придержать</option>
+          </select>
+        </label>
+        <div class="row">
+          <button data-minutes="1" disabled>Через 1 минуту</button>
+          <button data-minutes="5" disabled>Через 5 минут</button>
+          <button data-minutes="30" disabled>Через 30 минут</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Журнал</h2>
+        <p id="empty">Звонков ещё не было.</p>
+        <ul id="journal"></ul>
+        <button id="copy" hidden>Скопировать журнал</button>
+      </section>
+    </main>
+    <script src="page.js"></script>
+  </body>
+</html>

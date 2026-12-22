@@ -1,0 +1,89 @@
+:root {
+  color-scheme: light dark;
+  --line: light-dark(#d5dae5, #37415a);
+  --soft: light-dark(#5b6478, #a3adc4);
+  --accent: light-dark(#1f4fbf, #8fb0ff);
+  --on-accent: light-dark(#fff, #0f1626);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font: 16px/1.45 system-ui, sans-serif;
+  background: light-dark(#f6f7fb, #141a29);
+  color: light-dark(#1b2233, #e8ecf6);
+}
+main {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+}
+h1 {
+  margin: 0;
+  font-size: 24px;
+}
+h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+p {
+  margin: 4px 0 12px;
+}
+section {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+label {
+  display: block;
+  margin-bottom: 12px;
+  color: var(--soft);
+}
+select,
+button {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+}
+select {
+  margin-top: 4px;
+}
+button {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+button:disabled {
+  opacity: 0.45;
+}
+.row {
+  display: grid;
+  gap: 8px;
+}
+#message:empty {
+  display: none;
+}
+#message {
+  margin: 12px 0 0;
+}
+ul {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+li strong,
+li span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+li span {
+  color: var(--soft);
+  font-size: 14px;
+}
