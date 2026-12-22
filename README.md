@@ -24,7 +24,7 @@ git submodule add https://github.com/goigolden88/Zvonok.git zvonok
 ```ts
 import { createZvonok, TEST_TOPIC, type RingRules } from '../zvonok/client/index.ts'
 
-export const zvonok = createZvonok({ server: 'https://zvonok.….workers.dev', app: 'dnevniki' })
+export const zvonok = createZvonok({ server: 'https://zvonok.goigolden88.workers.dev', app: 'dnevniki' })
 
 export const ring: RingRules = {
   // Зовётся по пришедшему пушу: что показать по теме — по нынешним данным. Null — повода уже нет.
