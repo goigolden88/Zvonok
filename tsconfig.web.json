@@ -1,0 +1,10 @@
+{
+  // Клиент и тестовая страница: браузер вместо Cloudflare. Строгость — та же,
+  // что у tsconfig.base.json ядра FamilyCore: клиент собирают его приложения.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "include": ["client", "test-page"]
+}

@@ -1,0 +1,26 @@
+# Сервер-будильник «Звонок» (Ш-256 «Штаба»). Выкладка — Action deploy.yml по
+# слиянию в main. Секретов у Воркера нет: ключ подписи он создаёт сам и хранит
+# в объекте (Р-03). Бесплатный тариф — только объекты на SQLite.
+name = "zvonok"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Журнал вызовов: Workers → zvonok → Logs. Номера телефонов и адреса доставки
+# туда не пишутся; поэтому они и в теле запроса, а не в адресе (Р-08).
+[observability]
+enabled = true
+
+[vars]
+# С каких сайтов слушать, через запятую. Без порта — любой порт (разработка).
+ORIGINS = "https://goigolden88.github.io,http://localhost"
+# Кто шлёт пуши — для службы пушей (поле sub подписи VAPID). Почта не нужна.
+VAPID_SUBJECT = "https://goigolden88.github.io/Zvonok/"
+
+[[durable_objects.bindings]]
+name = "BELL"
+class_name = "Bell"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Bell"]
