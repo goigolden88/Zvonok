@@ -43,6 +43,115 @@ describe('развод разных приложений', () => {
   })
 })
 
+describe('перед тихими часами — плотнее (Р-14)', () => {
+  const evening = (time: string) => msk(`2026-12-23 ${time}`)
+  const morning = msk('2026-12-24 09:00')
+  const quiet = { from: '22:00', to: '09:00' }
+  const early = { from: '21:45', to: '09:00' }
+  const half = evening('21:30')
+  const same = (...names: string[]) => Object.fromEntries(names.map((name) => [name, [alarm(name, half)]]))
+
+  /** Проиграть до конца, как `bell.ts`: звонок с опозданием, пересчёт после каждого. */
+  function play(state: PhoneState, lag: number): Record<string, number> {
+    const rung: Record<string, number> = {}
+    let now = NOW
+    for (let step = 0; step < 50; step += 1) {
+      const wake = nextWake(schedule(state, now))
+      if (wake === null) return rung
+      now = Math.max(now, wake) + lag
+      for (const slot of schedule(state, now).filter(({ at }) => at <= now)) {
+        const app = state.apps.find(({ name }) => name === slot.app)
+        if (!app) continue
+        app.items = app.items.filter((item) => item !== slot.item)
+        if (slot.drop) continue
+        state.history.push({ app: app.name, at: now })
+        rung[slot.item.id] = now
+      }
+    }
+    throw new Error('расписание не кончается')
+  }
+
+  it('четыре на 21:30 — все до 22:00', () => {
+    expect(times(phone(same('a', 'b', 'c', 'd'), { quiet }))).toEqual({
+      a: half,
+      b: evening('21:45'),
+      c: evening('21:35'),
+      d: evening('21:40'),
+    })
+  })
+
+  it('пять при тихих часах с 21:45 — кому не хватило места, тот утром', () => {
+    expect(times(phone(same('a', 'b', 'c', 'd', 'e'), { quiet: early }))).toEqual({
+      a: half,
+      b: evening('21:35'),
+      c: evening('21:40'),
+      d: morning,
+      e: morning + 15 * MINUTE,
+    })
+  })
+
+  it('тихих часов нет — развод прежний', () => {
+    expect(times(phone(same('a', 'b', 'c', 'd')))).toEqual({
+      a: half,
+      b: evening('21:45'),
+      c: evening('22:00'),
+      d: evening('22:15'),
+    })
+  })
+
+  it('уже отправленное тоже в счёт, а раньше своего момента никто не звонит', () => {
+    const history = [{ app: 'x', at: evening('21:28') }]
+    expect(times(phone(same('a', 'b'), { quiet: early, history }), evening('21:29'))).toEqual({
+      a: evening('21:43'),
+      b: evening('21:33'),
+    })
+  })
+
+  it('две темы одного приложения — один пуш и на плотном месте', () => {
+    const state = phone({ a: [alarm('a', half)], b: [alarm('x', half), alarm('y', half + MINUTE)] }, { quiet: early })
+    expect(times(state)).toEqual({ a: half, x: evening('21:35'), y: evening('21:35') })
+  })
+
+  it('свой момент в тихих часах — на их конец, как прежде', () => {
+    const state = phone({ a: [alarm('a', evening('21:55'))], b: [alarm('b', evening('22:05'))] }, { quiet })
+    expect(times(state)).toEqual({ a: evening('21:55'), b: morning })
+  })
+
+  it('важный плотнее не ставится', () => {
+    const state = phone({ a: [alarm('a', half, 'important')], b: [alarm('b', half, 'important')] }, { quiet: early })
+    expect(times(state)).toEqual({ a: half, b: morning })
+  })
+
+  it('потолок действует: шестой за сутки снимается, а не уходит на утро', () => {
+    const history = [10, 12, 14].map((hour) => ({ app: 'x', at: evening(`${hour}:00`) }))
+    const state = phone(same('a', 'b', 'c'), { quiet, history })
+    expect(times(state, evening('20:00'))).toEqual({ a: half, b: evening('21:45'), c: '−' })
+  })
+
+  it.each([0, 500, 5000])('пересчёт после каждого звонка никого не двигает на утро, опоздание %i мс', (lag) => {
+    const apps = { ...same('a', 'b', 'c', 'd'), e: [alarm('e', evening('21:55'))] }
+    const rung = Object.values(play(phone(apps, { quiet }), lag)).sort((a, b) => a - b)
+    expect(rung).toHaveLength(5)
+    expect(rung.at(-1)).toBeLessThan(evening('22:00'))
+    for (const [n, at] of rung.entries()) if (n > 0) expect(at - (rung[n - 1] ?? 0)).toBeGreaterThanOrEqual(5 * MINUTE)
+  })
+
+  it.each([0, 500, 5000])('важный перед тихими часами плотными не сдвигается, опоздание %i мс', (lag) => {
+    const apps = { ...same('a', 'b', 'c', 'd'), i: [alarm('i', evening('21:55'), 'important')] }
+    const rung = play(phone(apps, { quiet }), lag)
+    expect(Math.abs((rung.i ?? 0) - evening('21:55'))).toBeLessThan(MINUTE)
+    expect(rung.b).toBeLessThan(evening('21:41'))
+    expect(rung.c).toBeLessThan(evening('21:41'))
+  })
+
+  it('место перед важным не теряется из-за опоздания звонка', () => {
+    const apps = { a: [alarm('a', half)], i: [alarm('i', evening('21:45'), 'important')] }
+    const rung = play(phone(apps, { quiet: { from: '21:50', to: '09:00' } }), 500)
+    expect(rung.a).toBe(half + 500)
+    expect(rung.i).toBeLessThan(evening('21:46'))
+  })
+})
+
 describe('потолок — 5 в сутки', () => {
   const at = (hour: number, day = 23) => msk(`2026-12-${day} ${String(hour).padStart(2, '0')}:00`)
   const five = [10, 11, 12, 13, 14].map((hour) => alarm(`r${hour}`, at(hour)))
@@ -95,10 +204,13 @@ describe('сроки', () => {
     expect(nextWake([])).toBeNull()
   })
 
-  it('полный телефон — 12 приложений по 20 — считается быстро', () => {
+  it.each([
+    ['по утрам', (n: number) => NOW + n * DAY + HOUR],
+    ['все перед тихими часами', (n: number) => msk('2026-12-23 21:30') + n * MINUTE],
+  ])('полный телефон — 12 приложений по 20, %s — считается быстро', (_, at) => {
     const apps: Record<string, Item[]> = {}
     for (let n = 0; n < 12; n += 1) {
-      apps[`app${n}`] = Array.from({ length: 20 }, (_, day) => alarm(`${n}-${day}`, NOW + day * DAY + HOUR, day % 3 ? 'regular' : 'important'))
+      apps[`app${n}`] = Array.from({ length: 20 }, (_, day) => alarm(`${n}-${day}`, at(day), day % 3 ? 'regular' : 'important'))
     }
     const state = phone(apps, { quiet: { from: '22:00', to: '09:00' } })
     schedule(state, NOW)
